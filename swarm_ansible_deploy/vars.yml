@@ -1,4 +1,5 @@
-swarm_image: "elghaliasri/ros2-humble-swarm:robot-arm64-v9.5.3"
+swarm_image: "elghaliasri/ros2-humble-swarm:robot-arm64-v10.0.0-split"
+# swarm_image: "elghaliasri/ros2-humble-swarm:robot-arm64-v9.5.3"
 swarm_image_repo: "elghaliasri/ros2-humble-swarm"
 
 # Container names used by older revisions of this playbook. Removed on deploy so
@@ -16,6 +17,15 @@ virtual_spacecraft_config_src: "{{ playbook_dir }}/../ros2_swarm/src/swarm_bring
 launch_file_src: "{{ playbook_dir }}/../ros2_swarm/src/swarm_bringup/launch/launch_decentralized_agent.py"
 virtual_spacecraft_launch_src: "{{ playbook_dir }}/../ros2_swarm/src/swarm_bringup/launch/launch_virtual_spacecraft.py"
 container_launch_dir: /ros2_ws/src/swarm_bringup/launch
+# Python modules bind-mounted over the image's src (symlink-install, so live without a rebuild). Each must
+# match the image's other modules; drop an entry once an image ships it.
+python_overrides_src: "{{ playbook_dir }}/../ros2_swarm/src"
+python_overrides:
+  - swarm_controller/swarm_controller/flocking.py       # flocking.* gains as parameters (20 mN retune)
+  - swarm_controller/swarm_controller/guidance_node.py  # passes them in; damping on virtual_spacecraft/odom
+  - swarm_filter/swarm_filter/pose_kf.py                # odom_velocity_source: pose_diff
+  - swarm_spacecraft/swarm_spacecraft/virtual_craft.py # DOCK: craft held on the robot pose
+  - swarm_spacecraft/swarm_spacecraft/control_node.py  # subscribes current_mode for it
 # Launch file init.sh runs; -e launch_file=launch_contact_switch.py = Pi runs only the
 # limit switch (centralized run from the dev PC). Needs an image that ships that file.
 launch_file: "launch_decentralized_agent.py"
@@ -39,8 +49,11 @@ conn_type: "rndis"
 
 # Drivers: the swarm_rover_v2 image runs as a second container "<host>-drivers" (chassis, GNSS,
 # USB camera + ArUco); our container's perception node reads its gnss/position and aruco/*.
+
 # Pinned tag (public on Docker Hub); the git history of this line is the driver version history.
-drivers_image: "hostage03/robomaster_swarm_v2:app-4be73e1-drivers"
+drivers_image: "elghaliasri/robomaster_swarm_v2:app-20261128-drivers"   # app-20261128 src on env-v2 (nav2/DWB dropped)
+# drivers_image: "hostage03/robomaster_swarm_v2:app-4be73e1" # original
+
 drivers_nodes: "chassis,gnss,aruco_camera_2in1,health"   # robot.launch.py keys; no spacecraft (ours runs control)
 drivers_config_src: "{{ playbook_dir }}/drivers_config"
 remote_drivers_config_dir: /opt/robomaster/drivers_config

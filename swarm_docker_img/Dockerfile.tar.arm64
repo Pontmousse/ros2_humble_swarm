@@ -1,176 +1,38 @@
 # syntax=docker/dockerfile:1.20
 
-FROM elghaliasri/ros2-humble-swarm:robot-arm64-v8
+# Pi image for the split-containers stack: only the 5 swarm processes (state_broadcaster, perception,
+# guidance, control, swarm). Camera, chassis and GNSS run in the drivers image, so no OpenCV, av,
+# RoboMaster SDK, ffmpeg, libcamera or the robomaster/marvelmind drivers here (they were ~1.7 GB of
+# the old robot-arm64-v8 base). Built natively on a Pi, see docker-run.txt.
+FROM ros:humble-ros-base
 
 SHELL ["/bin/bash", "-c"]
 
-# ================================
-# System Dependencies
-# ================================
 RUN apt-get update && apt-get install -y --no-install-recommends \
     python3-pip \
-    python3-colcon-common-extensions \
-    python3-rosdep \
-    libopus-dev \
-    ffmpeg \
-    libavcodec-dev \
-    libavformat-dev \
-    libavutil-dev \
-    libswscale-dev \
-    ros-humble-xacro \
-    ros-humble-launch-xml \
-    ros-humble-cv-bridge \
-    ros-humble-launch-testing-ament-cmake \
-    ros-humble-ffmpeg-encoder-decoder \
-    ros-humble-diagnostic-updater \
     gpiod \
+#    ros-humble-nav2-lifecycle-manager \   # nav2 smoother/lifecycle unused since Phase 4 (Python port); kept for a rollback
     && rm -rf /var/lib/apt/lists/*
 
-# ================================
-# Exact Python Environment
-# ================================
-RUN mkdir -p /root/.local/lib/python3.10
-ADD swarm_docker_img/python_arm64_env.tar.gz /root/.local/lib/python3.10/
+# Same versions the old python_arm64_env tarball shipped
+RUN python3 -m pip install --no-cache-dir "numpy==1.25.0" "transforms3d==0.4.2" "gpiod==2.*"
 
-ENV PYTHONPATH=/root/.local/lib/python3.10/site-packages
-
-RUN python3 -m pip install --no-cache-dir gpiod
-
-# ================================
-# CSI camera stack (libcamera + picamera2)
-#
-# Used ONLY by ext_camera's source=csi backend (Raspberry Pi Camera Module 3 /
-# IMX708). The See3CAM usb path never imports libcamera and ext_camera imports
-# picamera2 lazily, so a failure anywhere in this block cannot affect source=usb
-# at runtime -- the worst case is a failed image build, i.e. you keep shipping
-# the previous image. Built from the Raspberry Pi libcamera *fork* because stock
-# Ubuntu libcamera ships no rpi pipeline handlers; both vc4 (Pi 4) and pisp
-# (Pi 5) are enabled so a single image serves RM2 and RM5. Placed before the
-# workspace COPY below so ordinary .py edits do not rebuild this slow layer.
-#
-# meson/ninja come from pip, not apt: Jammy's apt meson (0.61) is too old for
-# the current libcamera fork. libcap-dev is for picamera2's python-prctl dep.
-# The libcamera python binding installs to the UNVERSIONED
-# /usr/local/lib/python3/dist-packages, which is NOT on the launched process's
-# sys.path -- it is symlinked into the versioned dist-packages dir below.
-# ================================
-RUN python3 -m pip install --no-cache-dir meson ninja
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    git build-essential pkg-config cmake python3-dev pybind11-dev \
-    libboost-dev libboost-program-options-dev libgnutls28-dev libssl-dev \
-    openssl libtiff-dev libglib2.0-dev libgstreamer-plugins-base1.0-dev \
-    python3-ply python3-yaml python3-jinja2 libexif-dev libdrm-dev \
-    libjpeg-dev libpng-dev libcap-dev \
-    && rm -rf /var/lib/apt/lists/*
-
-# Pin to a known tag rather than a moving main so an upstream break cannot
-# silently fail the fleet image; bump deliberately after testing.
-RUN git clone --depth=1 https://github.com/raspberrypi/libcamera.git /tmp/libcamera && \
-    cd /tmp/libcamera && \
-    meson setup build --buildtype=release \
-      -Dpipelines=rpi/vc4,rpi/pisp \
-      -Dipas=rpi/vc4,rpi/pisp \
-      -Dv4l2=enabled -Dgstreamer=enabled \
-      -Dtest=false -Dlc-compliance=disabled -Dcam=disabled -Dqcam=disabled \
-      -Ddocumentation=disabled -Dpycamera=enabled && \
-    ninja -C build && \
-    ninja -C build install && \
-    ldconfig && \
-    rm -rf /tmp/libcamera
-
-# numpy pinned to the image's existing 1.25 so picamera2's resolver cannot
-# bump it and disturb the other nodes.
-RUN python3 -m pip install --no-cache-dir "numpy==1.25" picamera2
-
-# ================================
-# CSI runtime fixes (verified live on RM2, 2026-10-25)
-#
-# Three defects that only surface at `source=csi` runtime, none of which fail
-# the build, so they must be patched here:
-#
-# 1. libcamera's pycamera binding installs to the UNVERSIONED
-#    /usr/local/lib/python3/dist-packages, which is not on sys.path. Symlink it
-#    into the versioned dist-packages dir that IS searched.
-# 2. picamera2's previews/__init__.py eagerly imports drm_preview + qt_previews,
-#    which need pykms/Qt that this headless image lacks -> ImportError on
-#    `import picamera2`. Make the preview backends optional.
-# 3. picamera2's dma_heap.py only looks for /dev/dma_heap/{vidbuf_cached,linux,cma},
-#    but this Ubuntu-on-Pi kernel names its heaps {reserved,system}. Add them so
-#    DmaHeap() can open a device.
-# ================================
-RUN set -eux; \
-    PV=/usr/local/lib/python3.10/dist-packages; \
-    mkdir -p "$PV"; \
-    ln -sfn /usr/local/lib/python3/dist-packages/libcamera "$PV/libcamera"; \
-    sed -i 's#^heapNames = .*#heapNames = ["/dev/dma_heap/vidbuf_cached", "/dev/dma_heap/linux,cma", "/dev/dma_heap/reserved", "/dev/dma_heap/system"]#' \
-        "$PV/picamera2/dma_heap.py"; \
-    printf '%s\n' \
-'from .null_preview import NullPreview' \
-'try:' \
-'    from .drm_preview import DrmPreview, list_devices' \
-'except Exception:' \
-'    DrmPreview = None' \
-'    def list_devices(*args, **kwargs):' \
-'        return []' \
-'try:' \
-'    from .qt_previews import QtGlPreview, QtGlPreviewDirect, QtGlPreviewWayland, QtGlPreviewWaylandDirect, QtPreview' \
-'except Exception:' \
-'    QtGlPreview = QtGlPreviewDirect = QtGlPreviewWayland = QtGlPreviewWaylandDirect = QtPreview = None' \
-        > "$PV/picamera2/previews/__init__.py"; \
-    python3 -c "import libcamera, picamera2; print('csi stack import OK')"
-
-# ================================
-# Clean inherited v8 workspace
-# ================================
-WORKDIR /
-RUN rm -rf /ros2_ws
-
-# ================================
-# ROS Dependencies
-#
-# Copy ONLY package.xml files first.
-# Normal .py/.cpp/.yaml/launch changes will NOT invalidate rosdep.
-# ================================
-COPY --parents \
-    ./ros2_marvelmind/src/**/package.xml \
-    ./ros2_robomaster/src/**/package.xml \
-    ./ros2_swarm/src/**/package.xml \
-    /tmp/rosdep_src/
-
-RUN rosdep init 2>/dev/null || true && \
-    apt-get update && \
-    rosdep update && \
-    rosdep install --from-paths /tmp/rosdep_src --ignore-src -r -y && \
+# ROS dependencies: package.xml files only, so .py/.yaml/launch edits keep this layer cached.
+# numpy/transforms3d come from pip above; robomaster_ros (swarm_bringup exec_depend) runs in the drivers image.
+COPY --parents ./ros2_swarm/src/**/package.xml ./ros2_marvelmind/src/marvelmind_ros2_msgs/package.xml /tmp/rosdep_src/
+RUN apt-get update && rosdep update && \
+    rosdep install --from-paths /tmp/rosdep_src --ignore-src -y \
+      --skip-keys "robomaster_ros python3-numpy python3-transforms3d" && \
     rm -rf /tmp/rosdep_src /var/lib/apt/lists/*
 
-RUN echo "=== BUILTIN INTERFACES CHECK ===" && \
-    dpkg -l | grep -E 'ros-humble-(builtin-interfaces|rosidl-generator-c|std-msgs)' && \
-    find /opt/ros/humble -name 'libbuiltin_interfaces__rosidl_generator_c.so*' -ls
-# ================================
-# Workspace
-# ================================
+# Workspace: our packages + the marvelmind message definitions (the marvelmind driver is in the drivers image)
 WORKDIR /ros2_ws
-RUN mkdir -p src
-
-# Full source is copied AFTER rosdep
-COPY ros2_marvelmind/src/ src/
-COPY ros2_robomaster/src/ src/
+COPY ros2_marvelmind/src/marvelmind_ros2_msgs/ src/marvelmind_ros2_msgs/
 COPY ros2_swarm/src/ src/
-
-# ================================
-# Build
-# ================================
 RUN source /opt/ros/humble/setup.bash && \
-    colcon build --symlink-install \
-    --cmake-args -DCMAKE_CXX_FLAGS="-Wno-error=deprecated-declarations"
+    colcon build --symlink-install --cmake-args -DBUILD_TESTING=OFF && rm -rf log
 
-# ================================
-# Runtime
-# ================================
 COPY swarm_docker_img/init.sh /init.sh
-RUN chmod +x /init.sh
-
-RUN usermod -aG dialout root
+RUN chmod +x /init.sh && usermod -aG dialout root
 
 ENTRYPOINT ["/init.sh"]

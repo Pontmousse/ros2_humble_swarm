@@ -233,6 +233,7 @@ def generate_launch_description():
                     "q_theta": 1.0e-4,
                     "q_omega": 0.5,
                     "r_odom_vel": 0.04,
+                    "odom_velocity_source": "pose_diff",  # chassis twist is wrong at creep speed; pose is not
                     "r_yaw": 0.01,
                     "r_gyro": 0.01,
                     "innovation_gate_chi2": 9.0,

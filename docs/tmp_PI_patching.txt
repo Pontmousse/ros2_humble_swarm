@@ -1,0 +1,22 @@
+Bind-mounted Python overrides (temporary, no image rebuild)
+
+The Pi image was built with colcon --symlink-install, so Python nodes import
+straight from /ros2_ws/src. deploy-config.yml copies these files from the local
+repo and bind-mounts each one over the image's copy:
+  - swarm_controller/swarm_controller/flocking.py       (flocking gains as parameters)
+  - swarm_controller/swarm_controller/guidance_node.py  (damping on virtual_spacecraft/odom)
+  - swarm_filter/swarm_filter/pose_kf.py                (odom_velocity_source: pose_diff)
+Only pure-Python edits work this way. C++, new msgs/srvs, new packages,
+new setup.py entry points or new dependencies still need an image build.
+
+Cleanup after building a new image from this source (delete all 3 together):
+  1. vars.yml: python_overrides_src, the python_overrides list and its comment
+  2. tasks/copy_config.yml: tasks "Create Python override directories" and
+     "Deploy Python module overrides"
+  3. tasks/container.yml: the 3 volume lines with python_overrides[0], [1], [2]
+Do not delete only the vars.yml list: container.yml indexes it, so the deploy fails.
+
+If left in place: harmless as long as the image is built from the same checkout
+you deploy from (the mounted files are then identical to the image's).
+Risk: an image newer than your checkout gets those 3 files silently replaced
+by your older local versions.

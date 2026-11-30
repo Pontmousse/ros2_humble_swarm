@@ -132,6 +132,10 @@ class PoseKalmanFilterNode(Node):
         # --- Measurement noise ---------------------------------------------
         self.declare_parameter("gps_position_variance", 0.01)  # R_gps (m^2)
         self.declare_parameter("r_odom_vel", 0.04)             # (m/s)^2
+        # Wheel velocity for Update B: "twist" = odom.twist (the RoboMaster SDK vbx/vby, wrong sign at creep speed on
+        # the v2 driver, 2026-11-30 bags) or "pose_diff" = odom pose differenced over odom_velocity_window seconds.
+        self.declare_parameter("odom_velocity_source", "twist")
+        self.declare_parameter("odom_velocity_window", 0.2)
         self.declare_parameter("r_yaw", 0.01)                  # rad^2
         self.declare_parameter("r_gyro", 0.01)                 # (rad/s)^2
 
@@ -186,6 +190,8 @@ class PoseKalmanFilterNode(Node):
 
         self.gps_position_variance = float(g("gps_position_variance").value)
         self.r_odom_vel = float(g("r_odom_vel").value)
+        self.odom_pose_diff = str(g("odom_velocity_source").value) == "pose_diff"
+        self.odom_velocity_window = float(g("odom_velocity_window").value)
         self.r_yaw = float(g("r_yaw").value)
         self.r_gyro = float(g("r_gyro").value)
 
@@ -218,6 +224,7 @@ class PoseKalmanFilterNode(Node):
         self.latest_odom: Optional[Odometry] = None
         self.raw_odom_yaw_0: Optional[float] = None
         self.init_yaw_samples = deque(maxlen=200)
+        self.odom_poses = deque()                 # (t, x, y) raw odom pose, for pose_diff
         self.seed_xy: Optional[np.ndarray] = None
         self.init_mm_samples = deque(maxlen=60)   # robust position seed (median)
         self.init_mm_times = deque(maxlen=60)     # ns stamps, for the seed-span gate
@@ -333,12 +340,35 @@ class PoseKalmanFilterNode(Node):
         self.xh[0] = wrap_angle(self.xh[0])
 
         # Update B -- odom velocity rotated body->map with the current heading.
+        if self.odom_pose_diff:
+            body = self._odom_pose_velocity(msg, raw_yaw)
+            if body is None:
+                return
+            bvx, bvy = body
+        else:
+            bvx, bvy = float(msg.twist.twist.linear.x), float(msg.twist.twist.linear.y)
         c, s = math.cos(self.theta), math.sin(self.theta)
-        bvx, bvy = float(msg.twist.twist.linear.x), float(msg.twist.twist.linear.y)
         z = np.array([c * bvx - s * bvy, s * bvx + c * bvy])
         H = np.array([[0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]])
         self.xp, self.Pp, _ = kf_update(
             self.xp, self.Pp, H, z, self.r_odom_vel * np.eye(2))
+
+    def _odom_pose_velocity(self, msg: Odometry, raw_yaw: float):
+        """Body-frame velocity from the odom pose over the last odom_velocity_window s, or None while filling."""
+        t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9 or self._now_ns() * 1e-9
+        p = msg.pose.pose.position
+        q = self.odom_poses
+        if q and not 0.0 < t - q[-1][0] < 1.0:
+            q.clear()                             # stamp went backwards or a long gap: restart the window
+        q.append((t, float(p.x), float(p.y)))
+        while len(q) > 2 and t - q[1][0] >= self.odom_velocity_window:
+            q.popleft()
+        dt = t - q[0][0]
+        if dt < 0.5 * self.odom_velocity_window:
+            return None
+        vx, vy = (p.x - q[0][1]) / dt, (p.y - q[0][2]) / dt   # odom frame
+        c, s = math.cos(raw_yaw), math.sin(raw_yaw)
+        return c * vx + s * vy, -s * vx + c * vy
 
     def _on_gyro(self, msg: Imu):
         self.gyro_time = self._now_ns()

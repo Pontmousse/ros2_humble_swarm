@@ -19,7 +19,8 @@ from geometry_msgs.msg import Twist, Wrench
 from nav_msgs.msg import Odometry
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
-from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
+from std_msgs.msg import String
 from std_srvs.srv import SetBool, Trigger
 from swarm_controller.bounding_box_search import BoxSearch
 from swarm_controller.shared_target import SHARE_QOS, now_s
@@ -72,6 +73,8 @@ class ControlNode(Node):
         if self.box.share_target:
             self.create_subscription(TargetEstimate, '/target_estimate', lambda m: self.box.shared.add(m, now_s(self)),
                                      SHARE_QOS)
+        self.create_subscription(String, 'current_mode', self.craft.mode_callback, QoSProfile(
+            depth=1, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.create_service(Trigger, 'virtual_spacecraft/reset', self.craft.reset_callback)
         self.create_service(Trigger, 'virtual_spacecraft/arm', self.craft.arm_callback)
         self.create_service(SetBool, 'search/enable', self.box.handle_enable)

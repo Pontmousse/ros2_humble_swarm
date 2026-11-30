@@ -156,6 +156,7 @@ class VirtualCraft:
         self.initialized = False
         self.armed = False
         self.frozen = False
+        self.docked = False   # DOCK mode: the craft rides on the robot (see update)
         self.last_odometry_time = None
         self.last_update_time = self.get_clock().now()
         self.reference_publisher = reference_publisher
@@ -283,6 +284,12 @@ class VirtualCraft:
         response.message = "Virtual spacecraft armed"
         return response
 
+    def mode_callback(self, message) -> None:
+        docked = message.data.strip().lower() == "dock"
+        if docked != self.docked:
+            self.get_logger().info("DOCK: virtual spacecraft held on the robot pose" if docked else "Leaving DOCK")
+        self.docked = docked
+
     def reset_reference(self) -> None:
         """Place a stationary virtual spacecraft at the measured pose."""
         self.reference = PlanarState(
@@ -310,6 +317,12 @@ class VirtualCraft:
         dt = (now - self.last_update_time).nanoseconds * 1.0e-9
         self.last_update_time = now
         if not self.initialized or not self.armed:
+            return
+        # Docked = attached to the target: snap onto the robot at zero velocity every tick. Coasting on instead
+        # (no wrench is left in DOCK) drove the reference 5 m into the target, tracker at 1 m/s (2026-11-30 bag).
+        if self.docked:
+            self.reset_reference()
+            self.publish_reference(now)
             return
 
         # Freeze instead of integrating when the physical pose has gone stale.

@@ -8,7 +8,7 @@ our side relies on; a change to any of it is a contract change and gets a new ve
 | | |
 |---|---|
 | Contract version | **1.0.0** (2026-11-26) |
-| Drivers image | `hostage03/robomaster_swarm_v2:app-4be73e1-drivers` (arm64 + amd64, public) |
+| Drivers image | `elghaliasri/robomaster_swarm_v2:app-20261128-drivers` (arm64, public) on `env-v2`; was `hostage03/robomaster_swarm_v2:app-4be73e1-drivers` |
 | Upstream commit | `4be73e1` (jasonli03/swarm_rover_v2, branch env-docker). `0a30d2e` has the same `src/` and `config/` |
 | Our branch | `split-containers` |
 | Pinned in | `swarm_ansible_deploy/vars.yml` → `drivers_image` |
@@ -155,3 +155,4 @@ Everything else (other params files, URDF, beacon offsets) comes from the image.
 | 1.0.0 | 2026-11-26 | `app-4be73e1-drivers` | First contract: chassis, GNSS, USB camera + ArUco in the drivers container; gnss_bridge and aruco_bridge on our side |
 | 1.0.0 | 2026-11-26 | `app-4be73e1-drivers` | Same topics. Our side: the bridge nodes and the `DRIVER_STACK` switch are gone; `perception` converts the drivers' topics directly (nodes-to-functions Phase 2) |
 | 1.0.0 | 2026-11-27 | `app-4be73e1-drivers` | Same topics. Our side: `cmd_vel` now comes from one `control` process at 20 Hz (was the nav2 velocity_smoother at 10 Hz; same m/s and m/s² limits), nodes-to-functions Phase 4 |
+| 1.0.0 | 2026-11-28 | `app-20261128-drivers` | Same topics and src. Rebuilt on `elghaliasri/robomaster_swarm_v2:env-v2` = env-v1 minus the unused nav2/DWB apt packages (commented out); arm64 only. Built from a local copy of the env-docker tree (no git), so not verified byte-for-byte against `4be73e1` |

@@ -4,8 +4,9 @@ Replaces motion_planner, pointing_planner and cp_controller (nodes-to-functions 
 subscription, fanned out to the laws that read it; one tick publishes every wrench. This file only wires
 parameters, topics, services and timers; the laws live in flocking, pointing, capture_law and shared_target.
 
-Velocity sources stay distinct: flocking and pointing damp on the PHYSICAL localization/odom, capture servos on
-the VIRTUAL craft (virtual_spacecraft/odom).
+Every law damps/servos on the VIRTUAL craft (virtual_spacecraft/odom): the wrenches act on it, its state is exact,
+and the physical localization velocity carries the chassis twist error (2026-11-30: wrong sign at creep speed, so
+flocking damping pushed the craft into the target).
 """
 import rclpy
 from geometry_msgs.msg import Twist, Wrench
@@ -41,7 +42,8 @@ class GuidanceNode(Node):
         gated = lambda topic, qos: ZeroGatedPublisher(self.create_publisher(Wrench, topic, qos))  # noqa: E731
         law_p = lambda prefix: (lambda name, default: p(f"{prefix}.{name}", default))  # noqa: E731
 
-        self.flocking = f = Flocking(self, gated("avoidance_wrench", 10), gated("flocking_wrench", 10), init, t_scale, k, fresh)
+        self.flocking = f = Flocking(self, gated("avoidance_wrench", 10), gated("flocking_wrench", 10), init, t_scale, k, fresh,
+                                         law_p("flocking"))
         self.pointing = pt = Pointing(self, law_p("pointing"), gated("pointing_wrench", reliable),
                                       self.create_publisher(TargetEstimate, '/target_estimate', SHARE_QOS) if share else None,
                                       init, r_scale, k, fresh, share_timeout)
@@ -54,14 +56,14 @@ class GuidanceNode(Node):
         fan = lambda *cbs: (lambda m: [cb(m) for cb in cbs])  # noqa: E731
         self.create_subscription(State, 'pose', fan(f.pose_callback, pt.pose_callback, c.pose_callback), reliable)
         self.create_subscription(Markers, 'landmarks', fan(f.landmarks_callback, pt.landmarks_callback), reliable)
-        self.create_subscription(Odometry, 'localization/odom', fan(f.odom_callback, pt.odom_callback), reliable)
         self.create_subscription(String, 'current_mode', fan(pt.mode_callback, c.mode_callback), mode_qos)
         self.create_subscription(NeighbourStates, 'comms/neighbours', f.neighbours_callback, latest)
         self.create_subscription(Markers, 'targets', c.target_callback, reliable)
         self.create_subscription(Int32, 'assigned_ap', c.assigned_ap_callback, reliable)
         self.create_subscription(Bool, 'assignment_locked', c.assignment_locked_callback,
                                  QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE))
-        self.create_subscription(Odometry, 'virtual_spacecraft/odom', c.spacecraft_callback, latest)
+        self.create_subscription(Odometry, 'virtual_spacecraft/odom', fan(c.spacecraft_callback, f.odom_callback, pt.odom_callback),
+                                 latest)
         if direct:
             self.create_subscription(Twist, 'cmd_vel_nav', c.cmd_vel_nav_callback, reliable)
         if share:

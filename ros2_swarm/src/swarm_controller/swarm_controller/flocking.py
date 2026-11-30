@@ -14,7 +14,7 @@ from .avoidance import neighbour_repulsion
 
 class Flocking:
     def __init__(self, node, wrench_nbh_pub, wrench_flk_pub, init_duration=1.0, translation_response_scale=1.0,
-                 landmark_nearest_k=5, landmarks_freshness_timeout=0.3):
+                 landmark_nearest_k=5, landmarks_freshness_timeout=0.3, p=lambda name, default: default):
         self.get_clock, self.get_logger = node.get_clock, node.get_logger
         self.init_duration, self.init_start_time = init_duration, self.get_clock().now()
         self.landmark_nearest_k = int(landmark_nearest_k)
@@ -59,14 +59,15 @@ class Flocking:
         # the force goes from acting 7.2% of the time to 16.8%, and the median
         # separation (1.88 m) stays far outside it.
         self.Rant = 1.05
-        self.flk_gain = 2.5
+        # flocking.{gain, damping_gain, maximum_force} (virtual_spacecraft.yaml /**/guidance); defaults = 1 N envelope.
+        self.flk_gain = float(p("gain", 2.5))
         # D term for the flocking spring, sized near critical damping
         # (2*zeta*sqrt(k*m), zeta~0.7, m=5.0) to kill the translation ringing
         # seen once flk_gain was raised live. Divided by sqrt(response scale) so
         # that when the spacecraft node scales this layer's wrench by lambda
         # (dropping zeta to sqrt(lambda)*zeta), the boost restores zeta to its
         # 15.0 baseline. 1.0 scale leaves it at 15.0.
-        self.flk_damping_gain = 35.0 / math.sqrt(translation_response_scale)
+        self.flk_damping_gain = float(p("damping_gain", 35.0)) / math.sqrt(translation_response_scale)
         # Publisher-side cap on the flocking wrench. The spacecraft clamps the
         # SUM of all four sources to its maximum_force (1.0 N), so this is not a
         # safety bound -- it is the share of that envelope the flocking layer may
@@ -74,7 +75,7 @@ class Flocking:
         # bounding_box_search.maximum_force: two opposing contributors each
         # capped at the full 1.0 N would cancel to ~0 after the resultant clamp,
         # so neither could ever win (same failure the box force was halved for).
-        self.max_flk_force = 1.0
+        self.max_flk_force = float(p("maximum_force", 1.0))
         # Left at 0.78 so this change moves one variable. With the wider radius
         # the same gain saturates at d = 0.65 m instead of 0.55 m, i.e. 0.21 m
         # before contact rather than 0.11 m. That is the right direction: the

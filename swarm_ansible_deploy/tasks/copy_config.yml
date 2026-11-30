@@ -27,3 +27,17 @@
     src: "{{ virtual_spacecraft_launch_src }}"
     dest: "{{ remote_config_dir }}/launch_virtual_spacecraft.py"
     mode: "0644"
+
+- name: Create Python override directories
+  ansible.builtin.file:
+    path: "{{ remote_config_dir }}/py/{{ item | dirname }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ python_overrides }}"
+
+- name: Deploy Python module overrides
+  ansible.builtin.copy:
+    src: "{{ python_overrides_src }}/{{ item }}"
+    dest: "{{ remote_config_dir }}/py/{{ item }}"
+    mode: "0644"
+  loop: "{{ python_overrides }}"

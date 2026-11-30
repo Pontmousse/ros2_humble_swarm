@@ -52,6 +52,20 @@
     share_timeout: 2.0        # s since RECEIPT (HIL clocks are not synced)
     share_rate: 2.0           # Hz, broadcast rate
 
+/**/guidance:
+  ros__parameters:
+    # Layer gains sized to the CubeSat envelope (control: maximum_force 0.02 N, maximum_torque 0.003 Nm).
+    # With the 1 N / 0.2 Nm defaults every layer saturated the clamped sum, so only its sign survived and
+    # velocity noise in the damping term picked it (2026-11-30 bag: ENCAPSULATION coasted into the target).
+    # Linear band = maximum / gain; damping = 1.4*sqrt(gain*inertia), i.e. damping ratio ~0.7.
+    flocking.gain: 0.05            # N/m (was 2.5): linear within 0.4 m of the 0.6 m standoff, period ~63 s on 5 kg
+    flocking.damping_gain: 0.7     # N/(m/s) (was 35)
+    flocking.maximum_force: 0.02   # N (was 1.0)
+    pointing.heading_torque_gain: 0.009  # Nm/rad (was 0.6): linear within 19 deg, period ~15 s on 0.05 kg m^2
+    pointing.yaw_damping_gain: 0.03      # Nm/(rad/s) (was 0.15)
+    pointing.maximum_torque: 0.003       # Nm (was 0.2)
+    pointing.torque_slew_rate: 0.006     # Nm/s (was 0.4): 0 -> full torque in 0.5 s, same shape as before
+
 /**/control:
   ros__parameters:
     # One process per robot (nodes-to-functions Phase 4). The old node names are kept as sub-blocks, so every

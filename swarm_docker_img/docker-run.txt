@@ -51,7 +51,7 @@ rsync -avnc --delete --itemize-changes \
   --include='ros2_robomaster/src/robomaster_description/meshes/***' \
   --exclude='*.jpg' \
   --exclude='*.png' \
-  --exclude='swarm_docker_img/python_user_env.tar.gz' \
+  --exclude='swarm_docker_img/python_*_env.tar.gz' \
   /home/elghali/projects/ros2_humble_swarm/ \
   robomaster6@192.168.50.106:~/ros2_humble_swarm/
 
@@ -68,11 +68,12 @@ rsync -avz --delete -e "ssh -i ~/.ssh/ansible" \
   --include='ros2_swarm/src/swarm_bringup/calibration/***' \
   --include='ros2_robomaster/src/robomaster_description/meshes/***' \
   --exclude='*.jpg' --exclude='*.png' \
-  --exclude='swarm_docker_img/python_user_env.tar.gz' \
+  --exclude='swarm_docker_img/python_*_env.tar.gz' \
   /home/elghali/projects/ros2_humble_swarm/ \
   robomaster6@192.168.50.106:~/ros2_humble_swarm/
 
-# 4.Build/push new version
+# 4.Build/push new version (from v10.0.0-split: FROM ros:humble-ros-base, only the 5 swarm
+#   processes; camera/chassis/GNSS are in the drivers image, no python env tarball. ~1.2 GB)
 cd ~/ros2_humble_swarm
 sudo docker login
 sudo docker buildx build \
@@ -80,3 +81,6 @@ sudo docker buildx build \
   -t elghaliasri/ros2-humble-swarm:robot-arm64-v9.5.3 \
   --load .
 sudo docker push elghaliasri/ros2-humble-swarm:robot-arm64-v9.5.3
+# 5. Smoke test before pushing: 5 executables, no nav2/cv2
+sudo docker run --rm --entrypoint bash elghaliasri/ros2-humble-swarm:robot-arm64-v9.5.3 -c \
+  "source /ros2_ws/install/setup.bash && ros2 pkg executables | grep -E ' (state_broadcaster|perception|guidance|control|swarm)$'; python3 -c 'import numpy, transforms3d, gpiod; print(numpy.__version__)'"

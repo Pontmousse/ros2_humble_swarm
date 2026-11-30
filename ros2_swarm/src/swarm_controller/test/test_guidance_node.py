@@ -46,7 +46,7 @@ def node(monkeypatch):
 
 def test_one_subscription_per_input_and_the_old_services(node):
     assert sorted(node.rec.subs) == sorted([
-        'pose', 'landmarks', 'localization/odom', 'current_mode', 'comms/neighbours', 'targets', 'assigned_ap',
+        'pose', 'landmarks', 'current_mode', 'comms/neighbours', 'targets', 'assigned_ap',
         'assignment_locked', 'virtual_spacecraft/odom', '/target_estimate'])
     assert sorted(node.rec.srvs) == ['encapsulation/enable', 'toggle_controller', 'toggle_dock']
     assert sorted(node.rec.pubs) == sorted(['avoidance_wrench', 'flocking_wrench', 'pointing_wrench', 'capture_wrench',

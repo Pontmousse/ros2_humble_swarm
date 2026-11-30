@@ -82,7 +82,8 @@ def run(n, t0, t1, odom_until=None, x=-4.0):
 def test_one_subscription_per_input_services_and_one_timer(make):
     n = make()
     assert sorted(n.rec.subs) == sorted(['localization/odom', '/target_estimate', 'flocking_wrench', 'preparation_wrench',
-                                         'capture_wrench', 'avoidance_wrench', 'pointing_wrench'])   # not spacecraft_wrench
+                                         'capture_wrench', 'avoidance_wrench', 'pointing_wrench',
+                                         'current_mode'])   # not spacecraft_wrench
     assert sorted(n.rec.srvs) == ['search/enable', 'virtual_spacecraft/arm', 'virtual_spacecraft/reset']
     assert sorted(n.rec.pubs) == sorted(['virtual_spacecraft/odom', 'virtual_spacecraft/applied_wrench', 'cmd_vel',
                                          'cmd_vel_raw', 'spacecraft_wrench'])
