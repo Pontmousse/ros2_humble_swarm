@@ -1,10 +1,12 @@
-# Override of the drivers image config/params/aruco_camera_2in1.yaml (app-4be73e1-drivers), bind-mounted over it.
+# Override of the drivers image config/params/aruco_camera_2in1.yaml (env-v1.1.1), bind-mounted over it.
 # Ours: targets are DICT_5X5_50, and max_rate caps detection near our old detectors (consumers saw ~10-15 Hz).
 # swarm_aruco/aruco_camera_2in1_node: USB camera + ArUco in one process (replaces camera + aruco; never run both).
 # robot.launch.py also sets frame_id (RM3/camera_optical) and calibration_file
 # (config/calibration/<serial>/<serial>_usb_cam_cal_*.yaml, one file per resolution) from the robot entry.
 /**:
   ros__parameters:
+    camera_source: auto         # auto/usb = USB camera; robomaster = chassis video (switch live: ros2 param set /RMx/aruco_camera_2in1 camera_source robomaster)
+    robomaster_resolution: 360  # 360, 540 or 720 (p); takes effect on node startup
     device: "/dev/v4l/by-id/*-video-index0"  # path or glob (first match), or a video file to replay
     width: 640
     height: 480          # uses the calibration for this resolution (same aspect ratio: scaled, with a warning)

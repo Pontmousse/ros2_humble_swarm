@@ -31,10 +31,22 @@
     update_cache: yes
     lock_timeout: 600
 
+- name: Check for an existing Docker install
+  ansible.builtin.stat:
+    path: /usr/bin/docker
+  register: docker_bin
+
+# docker.io conflicts with Docker CE (docker-ce/containerd.io): apt would remove an existing CE install.
+- name: Install docker.io unless Docker is already installed
+  ansible.builtin.apt:
+    name: docker.io
+    state: present
+    lock_timeout: 600
+  when: not docker_bin.stat.exists
+
 - name: Install required system packages
   ansible.builtin.apt:
     name:
-      - docker.io
       - python3-pip
       - python3-rpi.gpio
       - gpiod

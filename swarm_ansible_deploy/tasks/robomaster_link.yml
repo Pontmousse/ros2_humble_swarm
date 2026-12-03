@@ -18,6 +18,24 @@
 # this stack has already been bitten by -- see state_broadcaster._open_sockets
 # and the directed broadcast address in launch_decentralized_agent.
 
+# Ubuntu 24.04 (Pi 5) renames it enx<mac> via 73-usb-net-by-mac.link, so the usb0 unit below never fires.
+- name: Keep the RNDIS interface named usb0
+  ansible.builtin.copy:
+    dest: /etc/systemd/network/10-robomaster-usb0.link
+    mode: "0644"
+    content: |
+      [Match]
+      Driver=rndis_host
+
+      [Link]
+      Name=usb0
+  when: conn_type == "rndis"
+
+- name: Check for NetworkManager
+  ansible.builtin.stat:
+    path: /etc/NetworkManager
+  register: nm_dir
+
 - name: Mark usb0 unmanaged by NetworkManager
   ansible.builtin.copy:
     dest: /etc/NetworkManager/conf.d/10-robomaster-usb0.conf
@@ -32,7 +50,7 @@
   # the WiFi NetworkManager is holding, and the service below addresses usb0
   # whether or not the setting has taken effect yet. It applies on the next
   # boot, which is when the race it prevents would matter.
-  when: conn_type == "rndis"
+  when: conn_type == "rndis" and nm_dir.stat.exists
 
 - name: Install the RoboMaster USB link service
   ansible.builtin.copy:

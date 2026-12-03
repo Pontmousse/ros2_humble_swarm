@@ -44,11 +44,6 @@
       - "{{ remote_config_dir }}/virtual_spacecraft.yaml:{{ container_config_dir }}/virtual_spacecraft.yaml:ro"
       - "{{ remote_config_dir }}/launch_decentralized_agent.py:{{ container_launch_dir }}/launch_decentralized_agent.py:ro"
       - "{{ remote_config_dir }}/launch_virtual_spacecraft.py:{{ container_launch_dir }}/launch_virtual_spacecraft.py:ro"
-      - "{{ remote_config_dir }}/py/{{ python_overrides[0] }}:/ros2_ws/src/{{ python_overrides[0] }}:ro"
-      - "{{ remote_config_dir }}/py/{{ python_overrides[1] }}:/ros2_ws/src/{{ python_overrides[1] }}:ro"
-      - "{{ remote_config_dir }}/py/{{ python_overrides[2] }}:/ros2_ws/src/{{ python_overrides[2] }}:ro"
-      - "{{ remote_config_dir }}/py/{{ python_overrides[3] }}:/ros2_ws/src/{{ python_overrides[3] }}:ro"
-      - "{{ remote_config_dir }}/py/{{ python_overrides[4] }}:/ros2_ws/src/{{ python_overrides[4] }}:ro"
       # libcamera (ext_camera source=csi) enumerates the CSI sensor through
       # udev; privileged already exposes /dev/video*, /dev/media* and
       # /dev/dma_heap, but udev enumeration fails without this. Harmless to the
