@@ -5,7 +5,7 @@
 # (config/calibration/<serial>/<serial>_usb_cam_cal_*.yaml, one file per resolution) from the robot entry.
 /**:
   ros__parameters:
-    camera_source: auto         # auto/usb = USB camera; robomaster = chassis video (switch live: ros2 param set /RMx/aruco_camera_2in1 camera_source robomaster)
+    camera_source: auto         # per robot from inventory.ini (camera_source=robomaster), default auto/usb = USB camera; robomaster = chassis video (live: ros2 param set /RMx/aruco_camera_2in1 camera_source robomaster)
     robomaster_resolution: 360  # 360, 540 or 720 (p); takes effect on node startup
     device: "/dev/v4l/by-id/*-video-index0"  # path or glob (first match), or a video file to replay
     width: 640

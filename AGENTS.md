@@ -32,6 +32,21 @@
   expected to overshoot past a wall during a bounce before reversing. Define the
   box once in the top-level `/**` block so guidance and visualization stay in sync.
 
+- RoboMaster camera calibration (env-v1.1.1 drivers, `camera_source robomaster`): the
+  default `nodes:=calibrate` launch is very slow on this camera. It needs every corner
+  still to 2 px across 0.2 s (gimbal jitter and H.264 noise break that), 8 % novelty
+  against every earlier view, and the whole 9x6 board (23 mm squares) visible in the
+  wide-angle 640x360 image. Its hints are throttled to one per 3 s. Run the node directly
+  with looser capture limits instead; accuracy is still guarded by outlier rejection and
+  `max_rms` 1.0 (RM5 got RMS 0.17 px with 15 views). Prop the board up rather than
+  holding it. Replace RM5/serial per robot:
+  ```
+  ssh -t -i ~/.ssh/ansible robomaster5@192.168.50.105 'docker exec -it robot5-drivers bash -c "source /root/ws/install/setup.bash; ros2 run swarm_camera calibrate_node --ros-args -r __ns:=/RM5 -p still_px:=4.0 -p novelty:=0.05 -p num_views:=15 -p robomaster_output_file:=/root/ws/config/calibration/159CKCH0070F8S/159CKCH0070F8S_robomaster_cam_cal_{width}x{height}.yaml -p output_file:=/root/ws/config/calibration/159CKCH0070F8S/159CKCH0070F8S_usb_cam_cal_{width}x{height}.yaml"'
+  ```
+  Then copy the yaml from `/opt/robomaster/drivers_config/calibration/<serial>/` on the Pi
+  into `swarm_ansible_deploy/drivers_config/calibration/<serial>/` (deploy only seeds it,
+  never overwrites one made on the Pi).
+
 ###############################################################################
 
 - Make focused changes and preserve the existing package layout and style.

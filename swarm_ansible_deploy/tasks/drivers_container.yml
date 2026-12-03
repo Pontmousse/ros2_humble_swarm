@@ -19,6 +19,12 @@
     dest: "{{ remote_drivers_config_dir }}/params/"
     mode: "0644"
 
+- name: Set this robot's camera_source (inventory camera_source, default auto)
+  ansible.builtin.replace:
+    path: "{{ remote_drivers_config_dir }}/params/aruco_camera_2in1.yaml"
+    regexp: '^(\s*camera_source:\s*)\S+'
+    replace: '\g<1>{{ camera_source | default("auto") }}'
+
 # Seed only: a calibration made on the Pi (nodes:=calibrate) is never overwritten.
 - name: Seed camera calibration
   ansible.builtin.copy:
