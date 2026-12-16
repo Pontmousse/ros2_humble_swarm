@@ -25,9 +25,11 @@
         restart: "{{ cmd == 'restart' }}"
       loop: "{{ names if cmd == 'stop' else names | reverse | list }}"
       vars:
-        names: "{{ [inventory_hostname, inventory_hostname ~ '-drivers'] }}"
+        # -e only=swarm: ours only, drivers stay connected (fast mission reset between runs)
+        names: "{{ [inventory_hostname] if only | default('') == 'swarm' else [inventory_hostname, inventory_hostname ~ '-drivers'] }}"
 
 
 # command to stop: ansible-playbook -i swarm_ansible_deploy/inventory.ini swarm_ansible_deploy/container_ctl.yml -e cmd=stop
 # command to start: ansible-playbook -i swarm_ansible_deploy/inventory.ini swarm_ansible_deploy/container_ctl.yml -e cmd=start
 # command to restart: ansible-playbook -i swarm_ansible_deploy/inventory.ini swarm_ansible_deploy/container_ctl.yml -e cmd=restart
+# restart mission only (drivers untouched): ansible-playbook -i swarm_ansible_deploy/inventory.ini swarm_ansible_deploy/container_ctl.yml -e cmd=restart -e only=swarm

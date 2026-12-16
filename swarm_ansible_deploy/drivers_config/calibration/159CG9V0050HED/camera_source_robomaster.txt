@@ -1,0 +1,1 @@
+RM4 (159CG9V0050HED) uses camera_source=robomaster (RoboMaster chassis camera, 640x360), set in inventory.ini.

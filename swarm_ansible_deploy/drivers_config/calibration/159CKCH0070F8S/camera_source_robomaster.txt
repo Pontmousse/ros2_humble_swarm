@@ -1,0 +1,1 @@
+RM5 (159CKCH0070F8S) uses camera_source=robomaster (RoboMaster chassis camera, 640x360), set in inventory.ini.

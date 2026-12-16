@@ -171,7 +171,8 @@ Visualization Manager:
       Enabled: true
       Name: RM4 spacecraft
       Namespaces:
-        {}
+        spacecraft_viz/RM4: true
+        world_anchors: true
       Topic:
         Depth: 5
         Durability Policy: Volatile
@@ -183,7 +184,7 @@ Visualization Manager:
       Enabled: true
       Name: RM4 landmark memory
       Namespaces:
-        {}
+        landmark_memory: true
       Topic:
         Depth: 5
         Durability Policy: Volatile
@@ -195,7 +196,7 @@ Visualization Manager:
       Enabled: true
       Name: RM4 target memory
       Namespaces:
-        {}
+        target_memory: true
       Topic:
         Depth: 5
         Durability Policy: Volatile
@@ -207,7 +208,8 @@ Visualization Manager:
       Enabled: true
       Name: RM5 spacecraft
       Namespaces:
-        {}
+        spacecraft_viz/RM5: true
+        world_anchors: true
       Topic:
         Depth: 5
         Durability Policy: Volatile
@@ -219,7 +221,7 @@ Visualization Manager:
       Enabled: true
       Name: RM5 landmark memory
       Namespaces:
-        {}
+        landmark_memory: true
       Topic:
         Depth: 5
         Durability Policy: Volatile
@@ -231,7 +233,7 @@ Visualization Manager:
       Enabled: true
       Name: RM5 target memory
       Namespaces:
-        {}
+        target_memory: true
       Topic:
         Depth: 5
         Durability Policy: Volatile
@@ -243,7 +245,8 @@ Visualization Manager:
       Enabled: true
       Name: RM6 spacecraft
       Namespaces:
-        {}
+        spacecraft_viz/RM6: true
+        world_anchors: true
       Topic:
         Depth: 5
         Durability Policy: Volatile
@@ -255,7 +258,7 @@ Visualization Manager:
       Enabled: true
       Name: RM6 landmark memory
       Namespaces:
-        {}
+        landmark_memory: true
       Topic:
         Depth: 5
         Durability Policy: Volatile
@@ -267,7 +270,7 @@ Visualization Manager:
       Enabled: true
       Name: RM6 target memory
       Namespaces:
-        {}
+        target_memory: true
       Topic:
         Depth: 5
         Durability Policy: Volatile
@@ -321,7 +324,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
-      Distance: 8.562520980834961
+      Distance: 12.029725074768066
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
