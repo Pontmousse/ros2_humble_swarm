@@ -17,7 +17,7 @@
              | map(attribute='Names') | map('first')
              | map('regex_replace', '^/', '') | list)
             + legacy_container_names)
-           | reject('equalto', inventory_hostname)
+           | reject('in', [inventory_hostname, inventory_hostname ~ '-rec'])
            | unique | list }}"
 
 - name: Create/recreate swarm container

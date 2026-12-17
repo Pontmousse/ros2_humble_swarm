@@ -18,11 +18,11 @@
         fail_msg: "cmd must be stop, start or restart (got '{{ cmd }}')"
 
     # Ours and "<host>-drivers": ours stopped first, the drivers started first.
+    # Plain docker CLI: the docker_container module with only a name recreated the drivers
+    # container bare (no env/mounts/host network) on every stop. stop/restart use each
+    # container's own stop timeout and signal.
     - name: "{{ cmd | capitalize }} containers"
-      community.docker.docker_container:
-        name: "{{ item }}"
-        state: "{{ 'stopped' if cmd == 'stop' else 'started' }}"
-        restart: "{{ cmd == 'restart' }}"
+      ansible.builtin.command: docker {{ cmd }} {{ item }}
       loop: "{{ names if cmd == 'stop' else names | reverse | list }}"
       vars:
         # -e only=swarm: ours only, drivers stay connected (fast mission reset between runs)
