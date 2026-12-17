@@ -91,7 +91,7 @@ def main():
     src = Path(a.src).expanduser(); out = Path(a.out).expanduser() if a.out else src / "paper"; out.mkdir(parents=True, exist_ok=True)
     runs = list(csv.DictReader(open(src / "runs.csv"))); robots = list(csv.DictReader(open(src / "robots.csv")))
     notes, md = [], ["# Capture campaign — figures and tables\n"]
-    kept = [r for r in runs if a.include_degraded or r["qc"] == "OK"]
+    kept = [r for r in runs if r["qc"] != "DERIVED" and (a.include_degraded or r["qc"] == "OK")]   # derived bags never enter the paper set
     dropped = [r["bag"] for r in runs if r not in kept]
     if dropped: notes.append(f"excluded as QC-DEGRADED: {', '.join(dropped)}")
     groups = defaultdict(list)

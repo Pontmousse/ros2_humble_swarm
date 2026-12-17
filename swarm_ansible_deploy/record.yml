@@ -1,0 +1,110 @@
+---
+# On-board rosbag recording: each Pi records its own /RMx/* topics (plus the shared ones) over
+# shared memory, so nothing crosses WiFi. Usage: -e cmd=start|stop|collect (default start).
+#   start   one run name for every robot in the play (inventory + --limit, never DDS):
+#           <remote_bag_dir>/swarm_test_campaign_HIL_<N>agents_<stamp>/RMx on each Pi
+#   stop    SIGINT to the recorder so rosbag writes metadata.yaml
+#   collect stop, rsync every run into <local_bag_dir>/<run>/RMx, then empty the Pi dir (a move,
+#           so a run deleted locally as bad never comes back)
+# Needs launch_rosbag.py on the Pi: run deploy-config.yml once after it changes.
+- name: On-board rosbag recording
+  hosts: robots
+  become: yes
+  gather_facts: false
+  vars_files:
+    - vars.yml
+  vars:
+    cmd: start
+    rec_name: "{{ inventory_hostname }}-rec"
+
+  tasks:
+    - ansible.builtin.assert:
+        that: cmd in ['start', 'stop', 'collect']
+        fail_msg: "cmd must be start, stop or collect (got '{{ cmd }}')"
+
+    - name: Bag dir on the Pi
+      ansible.builtin.file:
+        path: "{{ remote_bag_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Run name (made once on the dev PC, shared by all robots)
+      ansible.builtin.set_fact:
+        run: "swarm_test_campaign_HIL_{{ ansible_play_hosts | length }}agents_{{ lookup('pipe', 'date +%Y%m%d_%H%M%S') }}"
+      run_once: true
+      when: cmd == 'start'
+
+    # No restart policy: a recorder must never come back by itself after a reboot.
+    - name: Start recorder
+      community.docker.docker_container:
+        name: "{{ rec_name }}"
+        image: "{{ swarm_image }}"
+        state: started
+        recreate: true
+        restart_policy: "no"
+        network_mode: host
+        ipc_mode: host   # same /dev/shm as the publishers, else Fast DDS delivers nothing
+        stop_signal: SIGINT
+        stop_timeout: 15
+        volumes:
+          - "{{ remote_bag_dir }}:/bags"
+          - "{{ remote_config_dir }}/launch_rosbag.py:{{ container_launch_dir }}/launch_rosbag.py:ro"
+        env:
+          LAUNCH_FILE: launch_rosbag.py
+          ROBOT_IDX: "{{ robot_idx | string }}"
+          BAG_DIR: "/bags/{{ run }}"
+          BAG_NAME: "RM{{ robot_idx }}"
+          ROS_DOMAIN_ID: "{{ ros_domain_id }}"
+          RMW_IMPLEMENTATION: "{{ rmw_implementation }}"
+          ROS_LOCALHOST_ONLY: "{{ ros_localhost_only }}"
+      when: cmd == 'start'
+
+    - name: Show run name
+      ansible.builtin.debug:
+        msg: "Recording {{ run }}"
+      run_once: true
+      when: cmd == 'start'
+
+    - name: Stop recorder
+      ansible.builtin.command: docker stop -t 15 {{ rec_name }}
+      register: stop_out
+      changed_when: stop_out.rc == 0
+      failed_when: false
+      when: cmd in ['stop', 'collect']
+
+    - name: Create local bag dir
+      ansible.builtin.file:
+        path: "{{ local_bag_dir | expanduser }}"
+        state: directory
+      delegate_to: localhost
+      become: false
+      run_once: true
+      when: cmd == 'collect'
+
+    - name: Copy runs to the dev PC
+      ansible.builtin.command:
+        argv: [rsync, -a, -e, "ssh -i {{ ansible_ssh_private_key_file | expanduser }} -o StrictHostKeyChecking=accept-new",
+               "{{ ansible_user }}@{{ ansible_host }}:{{ remote_bag_dir }}/", "{{ local_bag_dir | expanduser }}/"]
+      delegate_to: localhost
+      become: false
+      when: cmd == 'collect'
+
+    - name: List collected runs on the Pi
+      ansible.builtin.find:
+        paths: "{{ remote_bag_dir }}"
+        file_type: any
+      register: collected
+      when: cmd == 'collect'
+
+    - name: Remove collected runs from the Pi
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ collected.files }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+      when: cmd == 'collect'
+
+# start:   ansible-playbook -i inventory.ini record.yml -e cmd=start
+# stop:    ansible-playbook -i inventory.ini record.yml -e cmd=stop
+# collect: ansible-playbook -i inventory.ini record.yml -e cmd=collect

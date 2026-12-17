@@ -14,7 +14,7 @@ import rclpy.utilities
 from rclpy.node import Node
 from std_srvs.srv import Trigger
 
-DISCOVERY_TIMEOUT_SEC = 30.0  # discovery on the full swarm graph has been measured between 9 s and 19 s
+DISCOVERY_TIMEOUT_SEC = 120.0  # measured 9-19 s on a quiet graph, but >30 s on the loaded 3-robot HIL WiFi
 DISCOVERY_SETTLE_SEC = 5.0    # auto mode: robot set unchanged this long = everyone found
 ARM_TIMEOUT_SEC = 60.0
 REPLY_TIMEOUT_SEC = 5.0

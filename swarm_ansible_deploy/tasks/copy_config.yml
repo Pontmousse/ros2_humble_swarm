@@ -28,3 +28,9 @@
     dest: "{{ remote_config_dir }}/launch_virtual_spacecraft.py"
     mode: "0644"
 
+- name: Deploy rosbag launch file (on-board recorder, record.yml)
+  ansible.builtin.copy:
+    src: "{{ rosbag_launch_src }}"
+    dest: "{{ remote_config_dir }}/launch_rosbag.py"
+    mode: "0644"
+

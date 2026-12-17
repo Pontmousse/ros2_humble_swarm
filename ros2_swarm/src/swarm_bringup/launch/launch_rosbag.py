@@ -155,7 +155,8 @@ def generate_launch_description():
     # actually tested. Override with BAG_TAG=avoidance (etc.) so runs can be
     # told apart later without opening each one.
     tag = os.getenv('BAG_TAG', 'boundingbox')
-    bag_name = datetime.now().strftime(f'swarm_{tag}_{N}{"agent" if N == 1 else "agents"}_%Y%m%d_%H%M%S')
+    # BAG_NAME=RM4: on-board recording writes straight into <BAG_DIR>/RM4 (swarm_ansible_deploy/record.yml).
+    bag_name = os.getenv('BAG_NAME') or datetime.now().strftime(f'swarm_{tag}_{N}{"agent" if N == 1 else "agents"}_%Y%m%d_%H%M%S')
     bag_path = os.path.join(bag_root, bag_name)
 
     # Subscribe BEST_EFFORT to the high-rate streams: rosbag2 otherwise matches the

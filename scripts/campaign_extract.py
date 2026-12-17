@@ -10,15 +10,16 @@ Phases per robot: formation [arm/encapsulation -> first AP lock), negotiation
 formation ends at the first lock anywhere, negotiation at the first capture
 entry, approach at the last dock.
 
-Clocks: SIL is one host, so every stamp agrees. On HIL the Pis have no chrony, so
-per-robot pairs (virtual vs KF, same Pi) match on header stamps and cross-robot
-quantities use the recorder's receive time. Positions are ground truth in SIL
+Clocks: SIL is one host, so every stamp agrees. On HIL per-robot pairs (virtual vs KF,
+same Pi) match on header stamps and cross-robot quantities use the recorder's
+receive time: one dev-PC recorder for older bags, each Pi's own clock for
+on-board bags (<run>/RMx/, record.yml), which then need synced Pi clocks. Positions are ground truth in SIL
 (ground_truth/pose, else /tf swarm_map->RMn/base_link from fake_plant) and the
 KF estimate on HIL. Target geometry is the snapshotted scene when the target is
 virtual, else the estimator's `targets` (body frame, cm).
 
     source ros2_swarm/install/setup.bash        # swarm_interfaces, marvelmind msgs, swarm_target
-    python3 scripts/campaign_extract.py                       # all ~/rosbags/swarm_test_campaign_*
+    python3 scripts/campaign_extract.py                       # all ~/rosbags/{,hil/}swarm_test_campaign_*
     python3 scripts/campaign_extract.py ~/rosbags/<bag> --force
 """
 import argparse
@@ -50,7 +51,7 @@ DEFAULTS = dict(R_influence=1.05, R_saturate=0.65, R_contact=0.44, R_flock=0.6, 
                 contact_heading_tolerance=0.26, approach_distance=0.8, mass=5.0, yaw_inertia=0.05,
                 maximum_force=0.02, maximum_torque=0.003, translation_response_scale=1.0,
                 rotation_response_scale=1.0, odometry_timeout=0.25, wrench_timeout=0.25)
-WANT = re.compile(r"^(/run_config|/ap_bids|/readiness|/tf|/mode_cmd|/RM\d+/(run_config|localization/odom|"
+WANT = re.compile(r"^(/run_config|/derived_bag_note|/ap_bids|/readiness|/tf|/mode_cmd|/RM\d+/(run_config|localization/odom|"
                   r"virtual_spacecraft/(odom|applied_wrench)|\w+_wrench|current_mode|capture_sync|assigned_ap|"
                   r"assignment_locked|mode_cmd|contact_detected|ground_truth/pose|targets))$")
 
@@ -62,10 +63,11 @@ nan = float("nan")
 
 
 def load(bag):
-    out = {}
-    for p in sorted(Path(bag).glob("*.db3")):
+    out, owner = {}, {}  # on-board bags (<run>/RMx/*.db3): every Pi records the shared topics, keep one Pi's copy
+    for p in sorted(Path(bag).rglob("*.db3")):
         db = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
-        ids = {i: (n, get_message(t)) for i, n, t in db.execute("SELECT id, name, type FROM topics") if WANT.match(n)}
+        ids = {i: (n, get_message(t)) for i, n, t in db.execute("SELECT id, name, type FROM topics")
+               if WANT.match(n) and (n.startswith("/RM") or owner.setdefault(n, p.parent) == p.parent)}
         for i, ts, d in db.execute(f"SELECT topic_id, timestamp, data FROM messages WHERE topic_id IN "
                                    f"({','.join(map(str, ids)) or -1}) ORDER BY timestamp"):
             out.setdefault(ids[i][0], []).append((ts * 1e-9, deserialize_message(d, ids[i][1])))
@@ -354,11 +356,14 @@ def extract(bag):
               tf_rate=len(S.get("/tf", [])) / max(te - ts, 1e-9))
     # SIL host starvation shows as /tf collapse (>=100 Hz/robot healthy, <=12 starved) before jitter rises
     qc["verdict"] = "DEGRADED" if max(qc["jitter"].values()) > 0.05 or sum(qc["gaps"].values()) or (sil and qc["tf_rate"] / N < 50) else "OK"
+    # bag_synth_contact.py output: kept out of the paper set (campaign_plots keeps qc == OK) and named in the warnings
+    derived = json.loads(S["/derived_bag_note"][0][1].data) if S.get("/derived_bag_note") else None
+    if derived: qc["verdict_raw"], qc["verdict"] = qc["verdict"], "DERIVED"; warn.append(f"DERIVED bag, not a raw recording: {derived['robot']} contact synthesized at {derived['t_contact_s']:.2f} s")
 
     meta = dict(bag=Path(bag).name, mode="SIL" if sil else "HIL", N=N, robots=robots, config_id=cid, commit=(rc.get("git") or {}).get("commit", "")[:7],
                 dirty=(rc.get("git") or {}).get("dirty"), source_launch=rc.get("source_launch"), trigger=trigger, params_source=psrc,
                 virtual_target=vtarget, position_source="truth" if sil and all(len(R[r]["truth"]) for r in robots) else "kf",
-                duration=te - ts, t_start=ts - t0)
+                duration=te - ts, t_start=ts - t0, derived=derived)
     succ = [robot_out[r]["final"]["success"] for r in robots]
     run = dict(meta=meta, params=P, qc=qc, warnings=warn, swarm_bounds=list(sb - t0), robots=robot_out, pairs=pairs, swarm=swarm,
                consensus=consensus, auction=auction,
@@ -397,10 +402,10 @@ def main():
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args()
     out = Path(a.out).expanduser(); out.mkdir(parents=True, exist_ok=True)
-    bags = [Path(b).expanduser() for b in a.bags] or sorted(Path("~/rosbags").expanduser().glob("swarm_test_campaign_*"))
+    bags = [Path(b).expanduser() for b in a.bags] or sorted(b for d in ("~/rosbags", "~/rosbags/hil") for b in Path(d).expanduser().glob("swarm_test_campaign_*"))
     for bag in bags:
         dst = out / bag.name
-        dbs = list(bag.glob("*.db3"))
+        dbs = list(bag.rglob("*.db3"))
         if not dbs: print(f"{bag.name}: no .db3, skipped"); continue
         if not a.force and (dst / "run.json").exists() and (dst / "run.json").stat().st_mtime > max(p.stat().st_mtime for p in dbs):
             print(f"{bag.name}: up to date"); continue

@@ -148,6 +148,19 @@ ansible-playbook -i inventory.ini container_ctl.yml -e cmd=restart -e only=swarm
 
 
 ############################################################
+# 13) ON-BOARD ROSBAG RECORDING (no recorder / viz on the dev PC)
+############################################################
+
+ansible-playbook -i inventory.ini record.yml -e cmd=start     # every robot in the play, one run name
+ansible-playbook -i inventory.ini record.yml -e cmd=stop      # after each run
+ansible-playbook -i inventory.ini record.yml -e cmd=collect   # whenever: moves all runs into ~/rosbags/hil/<run>/RMx
+# N in the run name = robots in inventory.ini (+ --limit), not what DDS sees.
+# The recorder container "<host>-rec" never restarts by itself (no autostart after reboot).
+# After changing launch_rosbag.py run deploy-config.yml once so the Pi has the new copy.
+
+
+
+############################################################
 # THAT’S IT.
 # These are the only commands you need for:
 # - SSH setup
